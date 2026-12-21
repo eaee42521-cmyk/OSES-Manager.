@@ -7,6 +7,7 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -87,9 +88,10 @@ private fun OSESApp(context: Context) {
     var selectedSetting by remember { mutableStateOf<SettingItem?>(null) }
     var replies by remember { mutableStateOf(listOf("Здравствуйте! Спасибо за покупку.", "Ваш заказ готов. Приятной игры!")) }
     var stock by remember { mutableStateOf(listOf<String>()) }
+    var marketplaceView by remember { mutableStateOf<WebView?>(null) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = purple, background = bg, surface = tile)) {
-        BackHandler(enabled = page == "Веб-площадка") { page = "Магазины" }
+        BackHandler(enabled = page == "Веб-площадка") { if (marketplaceView?.canGoBack() == true) marketplaceView?.goBack() else page = "Магазины" }
         Scaffold(containerColor = bg, bottomBar = {
             if (page != "Веб-площадка") NavigationBar(containerColor = Color(0xFF12141B)) {
                 val tabs = listOf(Triple("Обзор", Icons.Outlined.Dashboard, "Обзор"),
@@ -103,7 +105,7 @@ private fun OSESApp(context: Context) {
                 }
             }
         }) { pad ->
-            Column(Modifier.fillMaxSize().background(bg).padding(pad).padding(horizontal = 18.dp, vertical = 14.dp)) {
+            Column(Modifier.fillMaxSize().background(bg).padding(pad).then(if (page == "Веб-площадка") Modifier else Modifier.padding(horizontal = 18.dp, vertical = 14.dp))) {
                 if (page == "Веб-площадка") {
                     Row(
                         modifier = Modifier.fillMaxWidth().background(Color(0xFF101116)).padding(horizontal = 8.dp, vertical = 4.dp),
@@ -116,6 +118,7 @@ private fun OSESApp(context: Context) {
                             Text("OSES MANAGER", color = white, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             Text(if (webUrl.contains("funpay")) "FunPay · защищённый вход" else "Lolz · защищённый вход", color = muted, fontSize = 11.sp)
                         }
+                        IconButton(onClick = { marketplaceView?.reload() }) { Icon(Icons.Outlined.Refresh, "Обновить площадку", tint = muted) }
                         Icon(Icons.Outlined.VerifiedUser, null, tint = Color(0xFF75D99A))
                         Spacer(Modifier.width(10.dp))
                     }
@@ -228,7 +231,7 @@ private fun OSESApp(context: Context) {
                         }
                     }
                     "Веб-площадка" -> {
-                        MarketplaceWebView(webUrl, Modifier.weight(1f))
+                        MarketplaceWebView(webUrl, Modifier.weight(1f).fillMaxWidth()) { marketplaceView = it }
                     }
                 }
             }
@@ -263,26 +266,51 @@ private fun StatCard(title: String, value: String, note: String, icon: ImageVect
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun MarketplaceWebView(url: String, modifier: Modifier = Modifier) {
+private fun MarketplaceWebView(url: String, modifier: Modifier = Modifier, onCreated: (WebView) -> Unit = {}) {
     key(url) {
-        AndroidView(modifier = modifier.fillMaxWidth(), factory = { ctx ->
-            WebView(ctx).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.loadsImagesAutomatically = true
-                settings.allowFileAccess = false
-                settings.javaScriptCanOpenWindowsAutomatically = true
-                settings.setSupportMultipleWindows(false)
-                settings.userAgentString = settings.userAgentString.replace("; wv", "")
-                webChromeClient = WebChromeClient()
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+        AndroidView(
+            modifier = modifier.fillMaxSize().background(Color(0xFF0B0D12)),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    setBackgroundColor(AndroidColor.rgb(11, 13, 18))
+                    overScrollMode = WebView.OVER_SCROLL_NEVER
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.loadsImagesAutomatically = true
+                    settings.allowFileAccess = false
+                    settings.javaScriptCanOpenWindowsAutomatically = true
+                    settings.setSupportMultipleWindows(false)
+                    settings.useWideViewPort = true
+                    settings.loadWithOverviewMode = false
+                    settings.textZoom = 100
+                    webChromeClient = WebChromeClient()
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                        override fun onPageFinished(view: WebView, pageUrl: String) {
+                            super.onPageFinished(view, pageUrl)
+                            view.evaluateJavascript("""
+                                (function() {
+                                  var old = document.getElementById('oses-dark-theme');
+                                  if (old) old.remove();
+                                  var s = document.createElement("style");
+                                  s.id = "oses-dark-theme";
+                                  s.textContent = "html,body{background:#0b0d12!important;color:#e8eaf0!important;min-height:100%!important}body,.wrapper,.container,.content,.chat,.chat-list,.chat-list-container,.chat-list-body,.chat-list-items,.chat-list-item,.chat-list-item-body,.chat-header,.chat-message-list,.chat-room,.tc,.tc-main{background-color:#0b0d12!important;color:#e8eaf0!important}.chat-list-item,.chat-list-item-body,.chat-list-item:hover,.chat-header,.chat-message,.chat-message-list{border-color:#252a35!important}a{color:#8dbbff!important}input,textarea,select,.form-control{background:#171b24!important;color:#f3f4f7!important;border-color:#343b49!important}.text-muted,.text-secondary,small{color:#969eac!important}img{max-width:100%}";
+                                  document.head.appendChild(s);
+                                })();
+                            """.trimIndent(), null)
+                        }
+                    }
+                    CookieManager.getInstance().setAcceptCookie(true)
+                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                    onCreated(this)
+                    loadUrl(url)
                 }
-                CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                loadUrl(url)
+            },
+            update = { view ->
+                onCreated(view)
+                if (view.url.isNullOrEmpty() || view.url == "about:blank") view.loadUrl(url)
             }
-        }, update = { view -> if (view.url != url) view.loadUrl(url) })
+        )
     }
 }
 
