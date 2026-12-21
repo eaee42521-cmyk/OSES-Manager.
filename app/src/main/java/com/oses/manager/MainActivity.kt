@@ -156,7 +156,62 @@ private fun OSESApp(context: Context) {
                             Text(chosenSetting!!.name, color = white, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         }
                         Text(chosenSetting!!.description, color = muted, modifier = Modifier.padding(12.dp))
-                        InfoCard("Статус раздела", "Интерфейс и локальные настройки доступны. Подключение данных площадки будет включено только после проверки официального способа интеграции.")
+                        when (chosenSetting!!.name) {
+                            "Предложения" -> {
+                                Text("Мои предложения", color = white, fontWeight = FontWeight.SemiBold)
+                                OutlinedTextField(stockText, { stockText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название / описание предложения") })
+                                Button(onClick = { if (stockText.isNotBlank()) { stock = stock + stockText.trim(); stockText = "" } }, modifier = Modifier.padding(top = 8.dp)) { Text("Добавить предложение") }
+                                if (stock.isEmpty()) InfoCard("Пока пусто", "Добавь своё предложение. Оно сохранится локально в приложении и не будет опубликовано на площадке.")
+                                stock.forEachIndexed { index, item ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).background(panel, RoundedCornerShape(12.dp)).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(item, color = white, modifier = Modifier.weight(1f))
+                                        IconButton(onClick = { stock = stock.filterIndexed { i, _ -> i != index } }) { Icon(Icons.Outlined.DeleteOutline, "Удалить", tint = Color(0xFFFF8585)) }
+                                    }
+                                }
+                                InfoCard("Публикация", "Это локальный список. Для публикации и синхронизации требуется подключение к API или разрешённый способ работы с площадкой.")
+                            }
+                            "Сообщения" -> {
+                                Text("Шаблоны ответов", color = white, fontWeight = FontWeight.SemiBold)
+                                templates.forEachIndexed { index, item ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(panel, RoundedCornerShape(10.dp)).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(item, color = white, modifier = Modifier.weight(1f).clickable { reply = item; page = "Сообщения"; chosenSetting = null }.padding(vertical = 10.dp))
+                                        IconButton(onClick = { templates = templates.filterIndexed { i, _ -> i != index }; context.getSharedPreferences("oses", Context.MODE_PRIVATE).edit().putString("templates", templates.joinToString("|")).apply() }) { Icon(Icons.Outlined.DeleteOutline, "Удалить", tint = Color(0xFFFF8585)) }
+                                    }
+                                }
+                                OutlinedButton(onClick = { page = "Сообщения"; chosenSetting = null }) { Text("Открыть сообщения") }
+                            }
+                            "Аккаунт" -> {
+                                InfoCard("Аккаунты $platform", "Добавляй несколько локальных профилей. Авторизация на площадке пока не подключена.")
+                                accounts.filter { it.platform == platform }.forEach { account ->
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(account.name, color = white, modifier = Modifier.weight(1f))
+                                        IconButton(onClick = { accounts = accounts.filterNot { it == account }; persistAccounts(context, accounts) }) { Icon(Icons.Outlined.DeleteOutline, "Удалить аккаунт", tint = Color(0xFFFF8585)) }
+                                    }
+                                }
+                                OutlinedTextField(newAccount, { newAccount = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название аккаунта") })
+                                Button(onClick = { if (newAccount.isNotBlank()) { accounts = accounts + Account(platform, newAccount.trim()); persistAccounts(context, accounts); newAccount = "" } }) { Text("Добавить аккаунт") }
+                            }
+                            "API" -> InfoCard("Подключения пока не настроены", "Не вставляй сюда пароль или токен. Для Lolz потребуется API-токен и проверка доступных методов. Для FunPay подтверждённая официальная API-интеграция пока не реализована.")
+                            "Тема", "Кастомизация" -> InfoCard("Оформление", "Сейчас доступна тёмная тема OSES. Переключение палитры и настройка плотности интерфейса ещё не реализованы.")
+                            "Уведомления" -> InfoCard("Уведомления", "Локальные уведомления приложения пока не подключены к событиям площадок.")
+                            "Финансы" -> {
+                                InfoCard("Финансовая сводка", "Реальные баланс, комиссии и выплаты пока не загружаются.")
+                                OutlinedButton(onClick = { page = "Финансы"; chosenSetting = null }) { Text("Открыть финансовую сводку") }
+                            }
+                            "Отзывы" -> {
+                                InfoCard("Отзывы площадки", "Загрузка и ответы на реальные отзывы пока не подключены.")
+                                OutlinedButton(onClick = { page = "Отзывы"; chosenSetting = null }) { Text("Открыть отзывы") }
+                            }
+                            "Заказы" -> {
+                                InfoCard("Заказы площадки", "Реальные заказы пока не загружаются.")
+                                OutlinedButton(onClick = { page = "Заказы"; chosenSetting = null }) { Text("Открыть заказы") }
+                            }
+                            "Поиск по нику" -> InfoCard("Поиск пользователя", "Поиск через FunPay/Lolz пока не подключён. Для него требуется рабочая интеграция с площадкой.")
+                            "Партнёры" -> InfoCard("Партнёрская программа", "Партнёрские данные появятся после реализации и подключения соответствующего сервиса.")
+                            "Предложения" -> Unit
+                            "Обновления" -> InfoCard("OSES Manager 0.7.x", "История версий и проверка обновлений будут доступны здесь. Сейчас обновление выполняется установкой нового APK.")
+                            else -> InfoCard("О приложении", "OSES Manager — помощник продавца. Реальные данные площадок не подменяются демонстрационными.")
+                        }
                     } else when (page) {
                         "Обзор" -> {
                             Title("Обзор")
