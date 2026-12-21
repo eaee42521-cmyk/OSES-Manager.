@@ -9,6 +9,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -88,8 +89,9 @@ private fun OSESApp(context: Context) {
     var stock by remember { mutableStateOf(listOf<String>()) }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = purple, background = bg, surface = tile)) {
+        BackHandler(enabled = page == "Веб-площадка") { page = "Магазины" }
         Scaffold(containerColor = bg, bottomBar = {
-            NavigationBar(containerColor = Color(0xFF12141B)) {
+            if (page != "Веб-площадка") NavigationBar(containerColor = Color(0xFF12141B)) {
                 val tabs = listOf(Triple("Обзор", Icons.Outlined.Dashboard, "Обзор"),
                     Triple("Сообщения", Icons.Outlined.ChatBubbleOutline, "Сообщения"),
                     Triple("Магазины", Icons.Outlined.Storefront, "Магазины"),
@@ -102,16 +104,33 @@ private fun OSESApp(context: Context) {
             }
         }) { pad ->
             Column(Modifier.fillMaxSize().background(bg).padding(pad).padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("OSES MANAGER", color = white, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                        Text("Панель управления магазинами", color = muted, fontSize = 12.sp)
+                if (page == "Веб-площадка") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Color(0xFF101116)).padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { page = "Магазины" }) {
+                            Icon(Icons.Outlined.ArrowBack, "Назад в OSES Manager", tint = white)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("OSES MANAGER", color = white, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text(if (webUrl.contains("funpay")) "FunPay · защищённый вход" else "Lolz · защищённый вход", color = muted, fontSize = 11.sp)
+                        }
+                        Icon(Icons.Outlined.VerifiedUser, null, tint = Color(0xFF75D99A))
+                        Spacer(Modifier.width(10.dp))
                     }
-                    IconButton(onClick = { page = "Настройки"; selectedSetting = settingsItems.last() }) {
-                        Icon(Icons.Outlined.MoreVert, "Информация", tint = muted)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("OSES MANAGER", color = white, fontSize = 22.sp, fontWeight = FontWeight.Black)
+                            Text("Панель управления магазинами", color = muted, fontSize = 12.sp)
+                        }
+                        IconButton(onClick = { page = "Настройки"; selectedSetting = settingsItems.last() }) {
+                            Icon(Icons.Outlined.MoreVert, "Информация", tint = muted)
+                        }
                     }
+                    Spacer(Modifier.height(20.dp))
                 }
-                Spacer(Modifier.height(20.dp))
                 when (page) {
                     "Обзор" -> {
                         Text("Обзор", color = white, fontSize = 27.sp, fontWeight = FontWeight.Bold)
@@ -209,10 +228,6 @@ private fun OSESApp(context: Context) {
                         }
                     }
                     "Веб-площадка" -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { page = "Магазины" }) { Icon(Icons.Outlined.ArrowBack, "Назад", tint = white) }
-                            Text("Площадка", color = white, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        }
                         MarketplaceWebView(webUrl, Modifier.weight(1f))
                     }
                 }
@@ -255,9 +270,16 @@ private fun MarketplaceWebView(url: String, modifier: Modifier = Modifier) {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.loadsImagesAutomatically = true
+                settings.allowFileAccess = false
+                settings.javaScriptCanOpenWindowsAutomatically = true
+                settings.setSupportMultipleWindows(false)
+                settings.userAgentString = settings.userAgentString.replace("; wv", "")
                 webChromeClient = WebChromeClient()
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
+                }
                 CookieManager.getInstance().setAcceptCookie(true)
+                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 loadUrl(url)
             }
         }, update = { view -> if (view.url != url) view.loadUrl(url) })
