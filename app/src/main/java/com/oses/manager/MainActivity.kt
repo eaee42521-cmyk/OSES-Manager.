@@ -91,6 +91,9 @@ private fun OSESApp(context: Context) {
     var newAccount by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("Все") }
     var reply by remember { mutableStateOf("Здравствуйте! Спасибо за сообщение. Сейчас проверю информацию и отвечу.") }
+    var templates by remember { mutableStateOf(context.getSharedPreferences("oses", Context.MODE_PRIVATE).getString("templates", "Здравствуйте! Спасибо за покупку.|Ваш заказ готов. Приятной игры!|Сейчас проверю информацию и отвечу.").orEmpty().split("|").filter { it.isNotBlank() }) }
+    var newTemplate by remember { mutableStateOf("") }
+    var statsPeriod by remember { mutableStateOf("7 дней") }
     var suggested by remember { mutableStateOf(false) }
     var stockText by remember { mutableStateOf("") }
     var stock by remember { mutableStateOf(listOf<String>()) }
