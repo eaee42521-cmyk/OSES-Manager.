@@ -1,13 +1,7 @@
 package com.oses.manager
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.graphics.Color as AndroidColor
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -28,17 +22,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 
 private val bg = Color(0xFF08090C)
-private val tile = Color(0xFF111318)
-private val tileSelected = Color(0xFF101E30)
-private val purple = Color(0xFF9A72F5)
-private val muted = Color(0xFF969BA6)
-private val white = Color(0xFFF3F4F7)
-
-data class ShopAccount(val platform: String, val title: String)
-data class SettingItem(val title: String, val icon: ImageVector, val color: Color, val detail: String)
+private val panel = Color(0xFF111318)
+private val selected = Color(0xFF10243A)
+private val accent = Color(0xFF579BE8)
+private val white = Color(0xFFF2F4F8)
+private val muted = Color(0xFF9299A6)
+private val green = Color(0xFF71D6A0)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,191 +38,217 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun readAccounts(context: Context): List<ShopAccount> {
-    val raw = context.getSharedPreferences("oses", Context.MODE_PRIVATE)
+private data class Account(val platform: String, val name: String)
+private data class Chat(val user: String, val preview: String, val time: String, val type: String)
+private data class Setting(val name: String, val icon: ImageVector, val tint: Color, val description: String)
+
+private val settings = listOf(
+    Setting("Аккаунт", Icons.Outlined.Person, Color(0xFF79AFFF), "Профили и подключённые магазины."),
+    Setting("Тема", Icons.Outlined.DarkMode, Color(0xFFB18BFF), "Тёмное оформление OSES Manager."),
+    Setting("Кастомизация", Icons.Outlined.Palette, Color(0xFFFF80B5), "Цвет акцента и плотность интерфейса."),
+    Setting("Предложения", Icons.Outlined.LocalOffer, Color(0xFFFFA45F), "Управление товарами и предложениями."),
+    Setting("Сообщения", Icons.Outlined.ChatBubbleOutline, Color(0xFF67C8E8), "Диалоги, шаблоны и помощник ответов."),
+    Setting("Уведомления", Icons.Outlined.Notifications, Color(0xFFFF8585), "Настройки уведомлений."),
+    Setting("Заказы", Icons.Outlined.ShoppingCart, Color(0xFF64D4C0), "Список заказов и статусы."),
+    Setting("Финансы", Icons.Outlined.AccountBalanceWallet, green, "Доходы, комиссии и выплаты."),
+    Setting("Отзывы", Icons.Outlined.StarOutline, Color(0xFFE9C65F), "Отзывы покупателей."),
+    Setting("Поиск по нику", Icons.Outlined.Search, Color(0xFF60C4D8), "Поиск пользователя на площадке."),
+    Setting("API", Icons.Outlined.Key, Color(0xFF9AA7BC), "Подключения и API-токены."),
+    Setting("Партнёры", Icons.Outlined.Groups, Color(0xFFFFC56B), "Партнёрские инструменты."),
+    Setting("Обновления", Icons.Outlined.AutoAwesome, Color(0xFFB4E879), "Версия и список изменений."),
+    Setting("Инфо", Icons.Outlined.Info, Color(0xFF69C9E1), "О приложении и ограничениях.")
+)
+
+private val demoChats = listOf(
+    Chat("Qcoldik36373", "Разве?", "12:08", "Все"),
+    Chat("Egorpetrov52", "А как проверить", "12:05", "Заказ"),
+    Chat("ItzKait", "ЖДУ", "12:05", "Все"),
+    Chat("Dark220", "ок", "12:04", "Арбитраж"),
+    Chat("blokstet228", "Продавец ответил на отзыв к заказу", "12:01", "Заказ"),
+    Chat("Sergo61578", "тебе тоже", "11:58", "Все"),
+    Chat("Mops57477", "50-150", "11:57", "Заказ")
+)
+
+private fun loadAccounts(c: Context): List<Account> {
+    val raw = c.getSharedPreferences("oses", Context.MODE_PRIVATE)
         .getString("accounts", "FunPay|Основной FunPay;Lolz|Основной Lolz") ?: ""
-    return raw.split(";").mapNotNull {
-        val p = it.split("|", limit = 2)
-        if (p.size == 2 && p[1].isNotBlank()) ShopAccount(p[0], p[1]) else null
+    return raw.split(";").mapNotNull { item ->
+        val p = item.split("|", limit = 2)
+        if (p.size == 2 && p[1].isNotBlank()) Account(p[0], p[1]) else null
     }
 }
-private fun saveAccounts(context: Context, list: List<ShopAccount>) {
-    context.getSharedPreferences("oses", Context.MODE_PRIVATE).edit()
-        .putString("accounts", list.joinToString(";") { "${it.platform}|${it.title.replace("|", " ")}" }).apply()
+private fun persistAccounts(c: Context, list: List<Account>) {
+    c.getSharedPreferences("oses", Context.MODE_PRIVATE).edit()
+        .putString("accounts", list.joinToString(";") { "${it.platform}|${it.name.replace("|", " ")}" }).apply()
 }
-
-private val settingsItems = listOf(
-    SettingItem("Аккаунт", Icons.Outlined.Person, Color(0xFF79AFFF), "Профили FunPay и Lolz, вход и переключение аккаунтов."),
-    SettingItem("Тема", Icons.Outlined.DarkMode, Color(0xFFB18BFF), "Тёмная тема OSES Manager."),
-    SettingItem("Кастомизация", Icons.Outlined.Palette, Color(0xFFFF80B5), "Цвета, плотность интерфейса и оформление."),
-    SettingItem("Предложения", Icons.Outlined.LocalOffer, Color(0xFFFFA45F), "Инструменты для предложений и товаров."),
-    SettingItem("Сообщения", Icons.Outlined.ChatBubbleOutline, Color(0xFF67C8E8), "Переписки и быстрые ответы площадок."),
-    SettingItem("Уведомления", Icons.Outlined.Notifications, Color(0xFFFF8585), "Уведомления о сообщениях и заказах."),
-    SettingItem("Заказы", Icons.Outlined.ShoppingCart, Color(0xFF64D4C0), "Заказы FunPay и Lolz."),
-    SettingItem("Финансы", Icons.Outlined.AccountBalanceWallet, Color(0xFF75D99A), "Доход, комиссии, выплаты и статистика."),
-    SettingItem("Отзывы", Icons.Outlined.StarOutline, Color(0xFFE9C65F), "Отзывы покупателей и ответы на них."),
-    SettingItem("Поиск по нику", Icons.Outlined.Search, Color(0xFF60C4D8), "Поиск пользователя на площадке."),
-    SettingItem("API", Icons.Outlined.Key, Color(0xFF9AA7BC), "Подключение API там, где площадка его предоставляет."),
-    SettingItem("Партнёры", Icons.Outlined.Groups, Color(0xFFFFC56B), "Партнёрские инструменты."),
-    SettingItem("Обновления", Icons.Outlined.AutoAwesome, Color(0xFFB4E879), "Версия приложения и изменения."),
-    SettingItem("Инфо", Icons.Outlined.Info, Color(0xFF69C9E1), "О приложении OSES Manager.")
-)
 
 @Composable
 private fun OSESApp(context: Context) {
     var page by remember { mutableStateOf("Обзор") }
-    var accounts by remember { mutableStateOf(readAccounts(context)) }
-    var selectedPlatform by remember { mutableStateOf("FunPay") }
-    var selectedAccount by remember { mutableStateOf<ShopAccount?>(null) }
-    var input by remember { mutableStateOf("") }
-    var webUrl by remember { mutableStateOf("https://funpay.com/") }
-    var selectedSetting by remember { mutableStateOf<SettingItem?>(null) }
-    var replies by remember { mutableStateOf(listOf("Здравствуйте! Спасибо за покупку.", "Ваш заказ готов. Приятной игры!")) }
+    var platform by remember { mutableStateOf("FunPay") }
+    var accounts by remember { mutableStateOf(loadAccounts(context)) }
+    var search by remember { mutableStateOf("") }
+    var newAccount by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("Все") }
+    var reply by remember { mutableStateOf("Здравствуйте! Спасибо за сообщение. Сейчас проверю информацию и отвечу.") }
+    var suggested by remember { mutableStateOf(false) }
+    var stockText by remember { mutableStateOf("") }
     var stock by remember { mutableStateOf(listOf<String>()) }
-    var marketplaceView by remember { mutableStateOf<WebView?>(null) }
+    var chosenSetting by remember { mutableStateOf<Setting?>(null) }
+    var drawer by remember { mutableStateOf(false) }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = purple, background = bg, surface = tile)) {
-        BackHandler(enabled = page == "Веб-площадка") { if (marketplaceView?.canGoBack() == true) marketplaceView?.goBack() else page = "Магазины" }
-        Scaffold(containerColor = bg, bottomBar = {
-            if (page != "Веб-площадка") NavigationBar(containerColor = Color(0xFF12141B)) {
-                val tabs = listOf(Triple("Обзор", Icons.Outlined.Dashboard, "Обзор"),
-                    Triple("Сообщения", Icons.Outlined.ChatBubbleOutline, "Сообщения"),
-                    Triple("Магазины", Icons.Outlined.Storefront, "Магазины"),
-                    Triple("Настройки", Icons.Outlined.Settings, "Настройки"))
-                tabs.forEach { (label, icon, route) ->
-                    NavigationBarItem(selected = page == route, onClick = { page = route; selectedSetting = null },
-                        icon = { Icon(icon, null) }, label = { Text(label, fontSize = 10.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = purple, indicatorColor = Color(0xFF282238), selectedTextColor = white, unselectedTextColor = muted))
+    BackHandler(enabled = chosenSetting != null || page != "Обзор") {
+        if (chosenSetting != null) chosenSetting = null else page = "Обзор"
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = bg, surface = panel)) {
+        ModalNavigationDrawer(
+            drawerState = rememberDrawerState(if (drawer) DrawerValue.Open else DrawerValue.Closed),
+            drawerContent = {
+                ModalDrawerSheet(drawerContainerColor = panel) {
+                    Text("OSES MANAGER", color = white, fontWeight = FontWeight.Black, fontSize = 21.sp, modifier = Modifier.padding(20.dp))
+                    listOf("FunPay", "Lolz").forEach { p ->
+                        NavigationDrawerItem(label = { Text(p) }, selected = platform == p,
+                            onClick = { platform = p; drawer = false },
+                            icon = { Icon(if (p == "FunPay") Icons.Outlined.Storefront else Icons.Outlined.ShoppingBag, null) },
+                            modifier = Modifier.padding(horizontal = 10.dp))
+                    }
+                    HorizontalDivider(color = Color(0xFF252A33), modifier = Modifier.padding(vertical = 10.dp))
+                    listOf("Обзор", "Сообщения", "Заказы", "Финансы", "Отзывы", "Склад", "Настройки").forEach { item ->
+                        NavigationDrawerItem(label = { Text(item) }, selected = page == item,
+                            onClick = { page = item; chosenSetting = null; drawer = false },
+                            modifier = Modifier.padding(horizontal = 10.dp))
+                    }
                 }
             }
-        }) { pad ->
-            Column(Modifier.fillMaxSize().background(bg).padding(pad).then(if (page == "Веб-площадка") Modifier else Modifier.padding(horizontal = 18.dp, vertical = 14.dp))) {
-                if (page == "Веб-площадка") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFF101116)).padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { page = "Магазины" }) {
-                            Icon(Icons.Outlined.ArrowBack, "Назад в OSES Manager", tint = white)
+        ) {
+            Scaffold(
+                containerColor = bg,
+                bottomBar = {
+                    NavigationBar(containerColor = Color(0xFF111318)) {
+                        listOf(
+                            Triple("Обзор", Icons.Outlined.Dashboard, "Обзор"),
+                            Triple("Сообщения", Icons.Outlined.ChatBubbleOutline, "Сообщения"),
+                            Triple("Заказы", Icons.Outlined.ShoppingCart, "Заказы"),
+                            Triple("Настройки", Icons.Outlined.Settings, "Настройки")
+                        ).forEach { (label, icon, route) ->
+                            NavigationBarItem(selected = page == route, onClick = { page = route; chosenSetting = null },
+                                icon = { Icon(icon, null) }, label = { Text(label, fontSize = 10.sp) })
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text("OSES MANAGER", color = white, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            Text(if (webUrl.contains("funpay")) "FunPay · защищённый вход" else "Lolz · защищённый вход", color = muted, fontSize = 11.sp)
-                        }
-                        IconButton(onClick = { marketplaceView?.reload() }) { Icon(Icons.Outlined.Refresh, "Обновить площадку", tint = muted) }
-                        Icon(Icons.Outlined.VerifiedUser, null, tint = Color(0xFF75D99A))
-                        Spacer(Modifier.width(10.dp))
                     }
-                } else {
+                }
+            ) { padding ->
+                Column(Modifier.fillMaxSize().background(bg).padding(padding).padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { drawer = true }) { Icon(Icons.Outlined.Menu, "Меню", tint = white) }
                         Column(Modifier.weight(1f)) {
-                            Text("OSES MANAGER", color = white, fontSize = 22.sp, fontWeight = FontWeight.Black)
-                            Text("Панель управления магазинами", color = muted, fontSize = 12.sp)
+                            Text("OSES MANAGER", color = white, fontWeight = FontWeight.Black, fontSize = 20.sp)
+                            Text("$platform · панель продавца", color = muted, fontSize = 11.sp)
                         }
-                        IconButton(onClick = { page = "Настройки"; selectedSetting = settingsItems.last() }) {
-                            Icon(Icons.Outlined.MoreVert, "Информация", tint = muted)
+                        TextButton(onClick = { platform = if (platform == "FunPay") "Lolz" else "FunPay" }) {
+                            Text("Сменить", color = accent)
                         }
                     }
-                    Spacer(Modifier.height(20.dp))
-                }
-                when (page) {
-                    "Обзор" -> {
-                        Text("Обзор", color = white, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(14.dp))
-                        StatCard("Магазины", accounts.size.toString(), "Профили сохранены на устройстве", Icons.Outlined.Storefront, Color(0xFF79AFFF))
-                        StatCard("Заказы", "Открой площадку", "Реальные данные появятся после интеграции", Icons.Outlined.ShoppingCart, Color(0xFF64D4C0))
-                        StatCard("Доход", "—", "Статистика площадок ещё не подключена", Icons.Outlined.AccountBalanceWallet, Color(0xFF75D99A))
-                        Text("Используй вкладки снизу для сообщений, магазинов и настроек.", color = muted, fontSize = 12.sp)
-                    }
-                    "Сообщения" -> {
-                        if (selectedSetting != null) selectedSetting = null
-                        Text("Сообщения", color = white, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Все", "Заказы", "Арбитраж").forEachIndexed { index, label ->
-                                FilterChip(selected = index == 0, onClick = { }, label = { Text(label) },
-                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF347CC5), selectedLabelColor = white, labelColor = muted))
+                    Spacer(Modifier.height(12.dp))
+                    if (chosenSetting != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { chosenSetting = null }) { Icon(Icons.Outlined.ArrowBack, "Назад", tint = white) }
+                            Text(chosenSetting!!.name, color = white, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text(chosenSetting!!.description, color = muted, modifier = Modifier.padding(12.dp))
+                        InfoCard("Статус раздела", "Интерфейс и локальные настройки доступны. Подключение данных площадки будет включено только после проверки официального способа интеграции.")
+                    } else when (page) {
+                        "Обзор" -> {
+                            Title("Обзор")
+                            Text("Сводка $platform", color = muted)
+                            Spacer(Modifier.height(12.dp))
+                            Stat("Продажи", "—", "Нет подтверждённого подключения", Icons.Outlined.TrendingUp, green)
+                            Stat("Доход", "—", "Реальные суммы пока не загружены", Icons.Outlined.AccountBalanceWallet, Color(0xFF79AFFF))
+                            Stat("Заказы", "Демо-режим", "Пример данных не является статистикой магазина", Icons.Outlined.ShoppingCart, Color(0xFFFFC56B))
+                            Stat("Аккаунты", accounts.count { it.platform == platform }.toString(), "Сохранены локально на устройстве", Icons.Outlined.Person, Color(0xFFB18BFF))
+                            InfoCard("Подключение не настроено", "Сейчас здесь нет реальных продаж или заказов. Не вводи пароли и токены в демонстрационные поля.")
+                        }
+                        "Сообщения" -> {
+                            Title("Сообщения")
+                            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                                listOf("Все", "Заказ", "Арбитраж").forEach { f ->
+                                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f) })
+                                }
                             }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Card(colors = CardDefaults.cardColors(containerColor = tile), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Icon(Icons.Outlined.ChatBubbleOutline, null, tint = Color(0xFF67C8E8), modifier = Modifier.size(30.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text("Переписки площадок", color = white, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                                Text("Открой сообщения FunPay или Lolz внутри приложения. Здесь появится единый список чатов после подключения чтения переписок.", color = muted, fontSize = 12.sp)
-                                Spacer(Modifier.height(12.dp))
-                                Button(onClick = { webUrl = "https://funpay.com/chat/"; page = "Веб-площадка" }, modifier = Modifier.fillMaxWidth()) { Text("Открыть сообщения FunPay") }
-                                OutlinedButton(onClick = { webUrl = "https://lolz.live/"; page = "Веб-площадка" }, modifier = Modifier.fillMaxWidth()) { Text("Открыть Lolz") }
-                            }
-                        }
-                    }
-                    "Магазины" -> {
-                        Text("Магазины", color = white, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = selectedPlatform == "FunPay", onClick = { selectedPlatform = "FunPay" }, label = { Text("FunPay") })
-                            FilterChip(selected = selectedPlatform == "Lolz", onClick = { selectedPlatform = "Lolz" }, label = { Text("Lolz") })
-                        }
-                        LazyColumn(Modifier.weight(1f, fill = false)) {
-                            items(accounts.filter { it.platform == selectedPlatform }) { a ->
-                                Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = tile), shape = RoundedCornerShape(16.dp)) {
-                                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(if (a.platform == "FunPay") Icons.Outlined.Store else Icons.Outlined.ShoppingBag, null, tint = purple, modifier = Modifier.size(28.dp))
+                            Text("Пример списка диалогов · не данные аккаунта", color = muted, fontSize = 11.sp, modifier = Modifier.padding(vertical = 8.dp))
+                            LazyColumn(Modifier.weight(1f)) {
+                                items(demoChats.filter { filter == "Все" || it.type == filter }) { chat ->
+                                    Row(Modifier.fillMaxWidth().clickable { reply = "Здравствуйте, ${chat.user}! Спасибо за сообщение. Сейчас проверю информацию."; suggested = false }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(shape = RoundedCornerShape(50), color = Color(0xFF202633), modifier = Modifier.size(46.dp)) {
+                                            Box(contentAlignment = Alignment.Center) { Text(chat.user.take(1).uppercase(), color = accent, fontWeight = FontWeight.Bold) }
+                                        }
                                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                            Text(a.title, color = white, fontWeight = FontWeight.SemiBold)
-                                            Text(a.platform, color = muted, fontSize = 11.sp)
+                                            Text(chat.user, color = white, fontWeight = FontWeight.SemiBold)
+                                            Text(chat.preview, color = muted, maxLines = 1)
                                         }
-                                        TextButton(onClick = { selectedAccount = a; webUrl = if (a.platform == "FunPay") "https://funpay.com/" else "https://lolz.live/"; page = "Веб-площадка" }) { Text("Открыть") }
+                                        Text(chat.time, color = muted, fontSize = 11.sp)
+                                    }
+                                    HorizontalDivider(color = Color(0xFF20232B))
+                                }
+                            }
+                            Text("Быстрый ответ", color = white, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(reply, { reply = it }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { reply = "Здравствуйте! Спасибо за покупку. Если появятся вопросы — напишите." }) { Text("Шаблон") }
+                                Button(onClick = { suggested = true }) { Text("Предложить ответ") }
+                            }
+                            if (suggested) InfoCard("Предложение помощника", "$reply\n\nОтправка не выполнена. Подтверждение и реальное подключение пока отсутствуют.")
+                        }
+                        "Заказы" -> {
+                            Title("Заказы")
+                            InfoCard("Нет подключения", "Реальные заказы $platform пока не загружаются. Ниже — демонстрационные статусы.")
+                            listOf("Ожидает оплаты", "В работе", "Завершён").forEachIndexed { i, label ->
+                                Stat(label, listOf("2", "1", "8")[i], "Демонстрационные значения", Icons.Outlined.ReceiptLong, listOf(Color(0xFFFFC56B), accent, green)[i])
+                            }
+                        }
+                        "Финансы" -> {
+                            Title("Финансы")
+                            Stat("Баланс", "—", "Нет данных от площадки", Icons.Outlined.AccountBalanceWallet, green)
+                            Stat("Доход за период", "—", "Подключение не настроено", Icons.Outlined.TrendingUp, accent)
+                            InfoCard("Важно", "Не используй эти поля как финансовую отчётность: реальные операции ещё не получаются из FunPay или Lolz.")
+                        }
+                        "Отзывы" -> { Title("Отзывы"); InfoCard("Отзывы пока недоступны", "После подтверждения интеграции здесь появятся реальные отзывы и ответы.") }
+                        "Склад" -> {
+                            Title("Склад Lolz")
+                            Text("Локальный список заготовок · без автоматической выдачи", color = muted, fontSize = 12.sp)
+                            OutlinedTextField(stockText, { stockText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Добавить позицию") })
+                            Button(onClick = { if (stockText.isNotBlank()) { stock = stock + stockText.trim(); stockText = "" } }, modifier = Modifier.padding(top = 8.dp)) { Text("Добавить") }
+                            LazyColumn { items(stock) { item -> Text("• $item", color = white, modifier = Modifier.padding(10.dp)) } }
+                        }
+                        "Настройки" -> {
+                            if (chosenSetting == null) {
+                                Title("Настройки")
+                                OutlinedTextField(search, { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("Поиск по настройкам") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
+                                Spacer(Modifier.height(10.dp))
+                                LazyColumn {
+                                    items(settings.filter { it.name.contains(search, true) }) { s ->
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(panel, RoundedCornerShape(14.dp)).clickable { chosenSetting = s }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(s.icon, null, tint = s.tint)
+                                            Text(s.name, color = white, modifier = Modifier.padding(start = 14.dp).weight(1f))
+                                            Icon(Icons.Outlined.ChevronRight, null, tint = muted)
+                                        }
                                     }
                                 }
                             }
                         }
-                        AddField(input, { input = it }, "Название аккаунта")
-                        Button(onClick = { if (input.isNotBlank()) { val updated = accounts + ShopAccount(selectedPlatform, input.trim()); accounts = updated; saveAccounts(context, updated); input = "" } }, modifier = Modifier.padding(top = 6.dp)) { Text("Добавить аккаунт") }
+                        else -> Title(page)
                     }
-                    "Настройки" -> {
-                        if (selectedSetting == null) {
-                            Text("Настройки", color = white, fontSize = 27.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(14.dp))
-                            OutlinedTextField(input, { input = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Поиск по настройкам", color = muted) }, leadingIcon = { Icon(Icons.Outlined.Search, null, tint = muted) }, singleLine = true)
-                            Spacer(Modifier.height(12.dp))
-                            val filtered = settingsItems.filter { it.title.contains(input, ignoreCase = true) }
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                filtered.chunked(2).forEach { pair ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        pair.forEach { item ->
-                                            SettingTile(item, Modifier.weight(1f)) { selectedSetting = item }
-                                        }
-                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { selectedSetting = null }) { Icon(Icons.Outlined.ArrowBack, "Назад", tint = white) }
-                                Text(selectedSetting!!.title, color = white, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Card(colors = CardDefaults.cardColors(containerColor = tile), shape = RoundedCornerShape(18.dp)) {
-                                Column(Modifier.padding(18.dp)) {
-                                    Icon(selectedSetting!!.icon, null, tint = selectedSetting!!.color, modifier = Modifier.size(36.dp))
-                                    Spacer(Modifier.height(10.dp))
-                                    Text(selectedSetting!!.detail, color = white, fontSize = 15.sp)
-                                    Spacer(Modifier.height(10.dp))
-                                    Text("Раздел подготовлен в интерфейсе. Подключение функций и данных площадок будет добавляться отдельно.", color = muted, fontSize = 12.sp)
-                                    if (selectedSetting!!.title == "Аккаунт") {
-                                        Button(onClick = { page = "Магазины"; selectedSetting = null }) { Text("Управление аккаунтами") }
-                                    }
-                                    if (selectedSetting!!.title == "Сообщения") {
-                                        Button(onClick = { page = "Сообщения"; selectedSetting = null }) { Text("Открыть сообщения") }
-                                    }
-                                }
-                            }
+                    if (page == "Настройки" && chosenSetting == null) {
+                        // settings list is rendered above
+                    }
+                    if (page == "Магазины") {
+                        Title("Аккаунты")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("FunPay", "Lolz").forEach { p -> FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p) }) }
                         }
-                    }
-                    "Веб-площадка" -> {
-                        MarketplaceWebView(webUrl, Modifier.weight(1f).fillMaxWidth()) { marketplaceView = it }
+                        accounts.filter { it.platform == platform }.forEach { a -> InfoCard(a.name, "Аккаунт хранится локально. Авторизация площадки не подключена.") }
+                        OutlinedTextField(newAccount, { newAccount = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Название аккаунта") })
+                        Button(onClick = { if (newAccount.isNotBlank()) { accounts = accounts + Account(platform, newAccount.trim()); persistAccounts(context, accounts); newAccount = "" } }, modifier = Modifier.padding(top = 8.dp)) { Text("Добавить аккаунт") }
                     }
                 }
             }
@@ -239,82 +256,26 @@ private fun OSESApp(context: Context) {
     }
 }
 
-@Composable
-private fun SettingTile(item: SettingItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(modifier.height(92.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = tile), shape = RoundedCornerShape(16.dp)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(item.icon, null, tint = item.color, modifier = Modifier.size(25.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(item.title, color = white, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+@Composable private fun Title(t: String) {
+    Text(t, color = white, fontSize = 27.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
+}
+@Composable private fun InfoCard(title: String, body: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Column(Modifier.padding(15.dp)) {
+            Text(title, color = white, fontWeight = FontWeight.SemiBold)
+            Text(body, color = muted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
         }
     }
 }
-
-@Composable
-private fun StatCard(title: String, value: String, note: String, icon: ImageVector, accent: Color) {
-    Card(Modifier.fillMaxWidth().padding(bottom = 11.dp), colors = CardDefaults.cardColors(containerColor = tile), shape = RoundedCornerShape(18.dp)) {
-        Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = accent, modifier = Modifier.size(28.dp))
-            Column(Modifier.padding(start = 14.dp)) {
-                Text(title, color = muted, fontSize = 13.sp)
-                Text(value, color = white, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+@Composable private fun Stat(title: String, value: String, note: String, icon: ImageVector, tint: Color) {
+    Card(colors = CardDefaults.cardColors(containerColor = panel), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(28.dp))
+            Column(Modifier.padding(start = 13.dp)) {
+                Text(title, color = muted, fontSize = 12.sp)
+                Text(value, color = white, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(note, color = muted, fontSize = 11.sp)
             }
         }
     }
-}
-
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun MarketplaceWebView(url: String, modifier: Modifier = Modifier, onCreated: (WebView) -> Unit = {}) {
-    key(url) {
-        AndroidView(
-            modifier = modifier.fillMaxSize().background(Color(0xFF0B0D12)),
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    setBackgroundColor(AndroidColor.rgb(11, 13, 18))
-                    overScrollMode = WebView.OVER_SCROLL_NEVER
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.loadsImagesAutomatically = true
-                    settings.allowFileAccess = false
-                    settings.javaScriptCanOpenWindowsAutomatically = true
-                    settings.setSupportMultipleWindows(false)
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = false
-                    settings.textZoom = 100
-                    webChromeClient = WebChromeClient()
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean = false
-                        override fun onPageFinished(view: WebView, pageUrl: String) {
-                            super.onPageFinished(view, pageUrl)
-                            view.evaluateJavascript("""
-                                (function() {
-                                  var old = document.getElementById('oses-dark-theme');
-                                  if (old) old.remove();
-                                  var s = document.createElement("style");
-                                  s.id = "oses-dark-theme";
-                                  s.textContent = "html,body{background:#0b0d12!important;color:#e8eaf0!important;min-height:100%!important}body,.wrapper,.container,.content,.chat,.chat-list,.chat-list-container,.chat-list-body,.chat-list-items,.chat-list-item,.chat-list-item-body,.chat-header,.chat-message-list,.chat-room,.tc,.tc-main{background-color:#0b0d12!important;color:#e8eaf0!important}.chat-list-item,.chat-list-item-body,.chat-list-item:hover,.chat-header,.chat-message,.chat-message-list{border-color:#252a35!important}a{color:#8dbbff!important}input,textarea,select,.form-control{background:#171b24!important;color:#f3f4f7!important;border-color:#343b49!important}.text-muted,.text-secondary,small{color:#969eac!important}img{max-width:100%}";
-                                  document.head.appendChild(s);
-                                })();
-                            """.trimIndent(), null)
-                        }
-                    }
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    onCreated(this)
-                    loadUrl(url)
-                }
-            },
-            update = { view ->
-                onCreated(view)
-                if (view.url.isNullOrEmpty() || view.url == "about:blank") view.loadUrl(url)
-            }
-        )
-    }
-}
-
-@Composable
-private fun AddField(value: String, onChange: (String) -> Unit, hint: String) {
-    OutlinedTextField(value, onChange, label = { Text(hint) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
 }
